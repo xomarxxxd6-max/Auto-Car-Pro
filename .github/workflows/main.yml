@@ -24,17 +24,13 @@ jobs:
 
       - name: Extract ZIP and locate Android project
         run: |
-          echo "📂 الملفات الموجودة في المستودع:"
           ls -la
-
           ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
-
           if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
-            echo "❌ مفيش أي ملف .zip مرفوع في المستودع! ارفع ملف الـ ZIP الأول في جذر المستودع أو داخل مجلد فيه."
+            echo "No ZIP file found in repository."
             exit 1
           fi
-
-          echo "📦 تم العثور على ملف الضغط: $ZIP_FILE"
+          echo "Using ZIP file: $ZIP_FILE"
           rm -rf extracted_src
           mkdir -p extracted_src
           unzip -q "$ZIP_FILE" -d extracted_src
@@ -48,45 +44,42 @@ jobs:
           fi
 
           if [ -z "$PROJECT_ROOT" ] || [ "$PROJECT_ROOT" = "." ] || [ ! -d "$PROJECT_ROOT/app" ]; then
-            echo "❌ تم فك الضغط لكن لم يتم العثور على مشروع أندرويد يحتوي على مجلد app داخل الـ ZIP."
+            echo "Valid Android project with app folder not found inside ZIP."
             find extracted_src -maxdepth 3
             exit 1
           fi
 
-          echo "✅ تم العثور على المشروع في: $PROJECT_ROOT"
+          echo "Found project at: $PROJECT_ROOT"
           echo "PROJECT_ROOT=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
-      - name: Ensure root Gradle & AGP configuration
+      - name: Ensure root Gradle and AGP config
         run: |
           cd "$PROJECT_ROOT"
-
           if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
-            cat << 'EOF' > settings.gradle
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        google()
-        mavenCentral()
-    }
-}
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-rootProject.name = "AutoCarePro"
-include ':app'
-EOF
+            printf '%s\n' \
+              'pluginManagement {' \
+              '    repositories {' \
+              '        gradlePluginPortal()' \
+              '        google()' \
+              '        mavenCentral()' \
+              '    }' \
+              '}' \
+              'dependencyResolutionManagement {' \
+              '    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)' \
+              '    repositories {' \
+              '        google()' \
+              '        mavenCentral()' \
+              '    }' \
+              '}' \
+              'rootProject.name = "AutoCarePro"' \
+              "include ':app'" > settings.gradle
           fi
 
           if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
-            cat << 'EOF' > build.gradle
-plugins {
-    id 'com.android.application' version '8.2.2' apply false
-}
-EOF
+            printf '%s\n' \
+              'plugins {' \
+              "    id 'com.android.application' version '8.2.2' apply false" \
+              '}' > build.gradle
           fi
 
           if [ -f "app/build.gradle" ] && grep -q "com.android.application" app/build.gradle; then
