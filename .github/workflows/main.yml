@@ -35,20 +35,14 @@ jobs:
           mkdir -p extracted_src
           unzip -q "$ZIP_FILE" -d extracted_src
 
-          PROJECT_ROOT=$(dirname "$(find extracted_src -name "gradlew" -o -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)")
-          if [ -z "$PROJECT_ROOT" ] || [ "$PROJECT_ROOT" = "." ]; then
-            APP_DIR=$(dirname "$(find extracted_src -name "AndroidManifest.xml" | head -n 1)")
-            if [ -n "$APP_DIR" ] && [ "$APP_DIR" != "." ]; then
-              PROJECT_ROOT=$(dirname "$APP_DIR")
-            fi
-          fi
-
-          if [ -z "$PROJECT_ROOT" ] || [ "$PROJECT_ROOT" = "." ] || [ ! -d "$PROJECT_ROOT/app" ]; then
-            echo "Valid Android project with app folder not found inside ZIP."
+          APP_DIR=$(find extracted_src -type d -name "app" | head -n 1)
+          if [ -z "$APP_DIR" ]; then
+            echo "app folder not found inside ZIP."
             find extracted_src -maxdepth 3
             exit 1
           fi
 
+          PROJECT_ROOT=$(dirname "$APP_DIR")
           echo "Found project at: $PROJECT_ROOT"
           echo "PROJECT_ROOT=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
