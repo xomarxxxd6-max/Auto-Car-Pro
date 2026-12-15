@@ -1,0 +1,110 @@
+name: Build APK from ZIP
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-from-zip:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract ZIP and locate Android project
+        run: |
+          echo "📂 الملفات الموجودة في المستودع:"
+          ls -la
+
+          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
+            echo "❌ مفيش أي ملف .zip مرفوع في المستودع! ارفع ملف الـ ZIP الأول في جذر المستودع أو داخل مجلد فيه."
+            exit 1
+          fi
+
+          echo "📦 تم العثور على ملف الضغط: $ZIP_FILE"
+          rm -rf extracted_src
+          mkdir -p extracted_src
+          unzip -q "$ZIP_FILE" -d extracted_src
+
+          PROJECT_ROOT=$(dirname "$(find extracted_src -name "gradlew" -o -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)")
+          if [ -z "$PROJECT_ROOT" ] || [ "$PROJECT_ROOT" = "." ]; then
+            APP_DIR=$(dirname "$(find extracted_src -name "AndroidManifest.xml" | head -n 1)")
+            if [ -n "$APP_DIR" ] && [ "$APP_DIR" != "." ]; then
+              PROJECT_ROOT=$(dirname "$APP_DIR")
+            fi
+          fi
+
+          if [ -z "$PROJECT_ROOT" ] || [ "$PROJECT_ROOT" = "." ] || [ ! -d "$PROJECT_ROOT/app" ]; then
+            echo "❌ تم فك الضغط لكن لم يتم العثور على مشروع أندرويد يحتوي على مجلد app داخل الـ ZIP."
+            find extracted_src -maxdepth 3
+            exit 1
+          fi
+
+          echo "✅ تم العثور على المشروع في: $PROJECT_ROOT"
+          echo "PROJECT_ROOT=$PROJECT_ROOT" >> "$GITHUB_ENV"
+
+      - name: Ensure root Gradle & AGP configuration
+        run: |
+          cd "$PROJECT_ROOT"
+
+          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
+            cat << 'EOF' > settings.gradle
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        google()
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "AutoCarePro"
+include ':app'
+EOF
+          fi
+
+          if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
+            cat << 'EOF' > build.gradle
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
+}
+EOF
+          fi
+
+          if [ -f "app/build.gradle" ] && grep -q "com.android.application" app/build.gradle; then
+            sed -i "s/id 'com.android.application'.*/id 'com.android.application'/" app/build.gradle
+          fi
+
+      - name: Build Debug APK
+        run: |
+          cd "$PROJECT_ROOT"
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoCarePro-APK
+          path: ${{ env.PROJECT_ROOT }}/app/build/outputs/apk/debug/*.apk
