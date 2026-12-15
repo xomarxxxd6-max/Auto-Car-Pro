@@ -19,18 +19,13 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Extract ZIP and locate Android project
         run: |
-            ls -la
             ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
             if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
               echo "No ZIP file found in repository."
               exit 1
             fi
-            echo "Using ZIP file: $ZIP_FILE"
             rm -rf extracted_src
             mkdir -p extracted_src
             unzip -q "$ZIP_FILE" -d extracted_src
@@ -38,43 +33,41 @@ jobs:
             APP_DIR=$(find extracted_src -type d -name "app" | head -n 1)
             if [ -z "$APP_DIR" ]; then
               echo "app folder not found inside ZIP."
-              find extracted_src -maxdepth 3
               exit 1
             fi
 
             PROJECT_ROOT=$(dirname "$APP_DIR")
-            echo "Found project at: $PROJECT_ROOT"
             echo "PROJECT_ROOT=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
-      - name: Ensure Gradle configuration
+      - name: Inspect and prepare Gradle files
         run: |
             cd "$PROJECT_ROOT"
+            echo "--- app/build.gradle ---"
+            cat app/build.gradle || true
+            echo "------------------------"
+
             echo "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8" > gradle.properties
             echo "android.useAndroidX=true" >> gradle.properties
             echo "android.enableJetifier=true" >> gradle.properties
             echo "android.nonTransitiveRClass=false" >> gradle.properties
 
-            if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
-              echo 'pluginManagement { repositories { gradlePluginPortal(); google(); mavenCentral() } }' > settings.gradle
-              echo 'dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.PREFER_PROJECT); repositories { google(); mavenCentral() } }' >> settings.gradle
-              echo 'rootProject.name = "AutoCarePro"' >> settings.gradle
-              echo "include ':app'" >> settings.gradle
-            fi
+            echo 'pluginManagement { repositories { gradlePluginPortal(); google(); mavenCentral() } }' > settings.gradle
+            echo 'dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.PREFER_PROJECT); repositories { google(); mavenCentral() } }' >> settings.gradle
+            echo 'rootProject.name = "AutoCarePro"' >> settings.gradle
+            echo "include ':app'" >> settings.gradle
 
-            if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
-              echo 'plugins {' > build.gradle
-              echo "  id 'com.android.application' version '8.2.2' apply false" >> build.gradle
-              echo '}' >> build.gradle
-            fi
+            echo 'plugins {' > build.gradle
+            echo "  id 'com.android.application' version '8.2.2' apply false" >> build.gradle
+            echo '}' >> build.gradle
 
       - name: Build Debug APK
         run: |
             cd "$PROJECT_ROOT"
             if [ -f "./gradlew" ]; then
               chmod +x ./gradlew
-              ./gradlew assembleDebug --no-daemon
+              ./gradlew assembleDebug --no-daemon --refresh-dependencies
             else
-              gradle assembleDebug --no-daemon
+              gradle assembleDebug --no-daemon --refresh-dependencies
             fi
 
       - name: Upload APK Artifact
